@@ -7,6 +7,7 @@
 #ifndef  _tspfile_hpp
 #define  _tspfile_hpp
 
+#include <cstring>
 #include <math.h>
 #include <cerrno>
 

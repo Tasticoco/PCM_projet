@@ -1,0 +1,37 @@
+# Programs built by the Makefiles (in any folder)
+tsp
+tsp_par
+tspprint
+intvecsort
+tspcc/tspcc
+tspcc/testatom
+tspcc/testque
+/atomic
+test-implem/output/
+
+# Compiler outputs
+*.o
+*.d
+*.a
+*.so
+*.gch
+
+# Crash dumps
+core
+core.[0-9]*
+vgcore.*
+
+# Benchmark logs (the .csv/.dat/.pdf results are kept for the report)
+test-implem/bench/results/*.log
+*.log
+
+# Editors and systems
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*~
+
+# Claude Code local settings
+.claude/settings.local.json
+CLAUDE.md

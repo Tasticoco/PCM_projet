@@ -1,6 +1,7 @@
 // compiler avec:
 // g++ -o atomic atomic.cpp
 
+#include <cstdint>
 #include <iostream>
 
 
