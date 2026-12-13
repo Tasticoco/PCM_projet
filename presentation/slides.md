@@ -11,7 +11,7 @@ mdc: true
 
 ## Lock-free work stealing on the Xeon Phi
 
-TODO: names · PCM · 14 December 2026
+Vincent Andrey · Arthur Junod · PCM · 14 December 2026
 
 <!--
 No TSP / base code recap: everyone presents the same project.
@@ -31,8 +31,13 @@ Go straight to what we built and the number.
 
 ### Headline
 
-Speedup **TODO×** with **TODO threads** on the Xeon Phi
-(sequential reference: **TODO min**, **TODO cities**, cutoff **TODO**)
+Speedup **≈ 97×** with **256 threads** on the Xeon Phi
+(sequential reference: **19.8 min**, **17 cities** of dj38, cutoff **10**)
+
+<!--
+97x = 1186.15 s / 12.24 s: median of 3 runs of the cutoff sweep.
+TODO: replace with the full benchmark result if it differs.
+-->
 
 ---
 
@@ -40,18 +45,10 @@ Speedup **TODO×** with **TODO threads** on the Xeon Phi
 
 ```mermaid {scale: 0.8}
 flowchart LR
-  subgraph T0[thread 0]
-    D0[(deque 0)]
-  end
-  subgraph T1[thread 1]
-    D1[(deque 1)]
-  end
-  subgraph Tn[thread n]
-    Dn[(deque n)]
-  end
-  T0 -- "push / pop (newest)" --> D0
-  T1 -- "steal (oldest)" --> D0
-  Tn -- "steal (oldest)" --> D1
+  T0["thread 0 · busy"] <-->|"push / pop newest"| D0[["deque 0: oldest ··· newest"]]
+  T1["thread 1 · idle"] <-->|"nothing to pop"| D1[["deque 1: empty"]]
+  T2["thread 2 · busy"] <-->|"push / pop newest"| D2[["deque 2: oldest ··· newest"]]
+  T1 -.->|"steal oldest (random victim)"| D0
 ```
 
 - A thread pushes the sub-tasks it creates **in its own deque**, and takes the newest one: depth first, few tasks in memory
@@ -104,7 +101,7 @@ inline void finishNode(TaskNode* n, NodePool& pool) {
 - **Local:** `_local`, the best **path** of each thread (`thread_local`)
 - **At the end:** a thread whose path has the final distance writes it to the result
 
-Any shortest path is a correct answer, but a path is ~33 words: two threads writing at once could **mix two tours**. The first to claim a flag writes, the others skip (no waiting).
+Any shortest path is a correct answer, but a path is ~150 bytes: two threads writing at once could **mix two tours**. The first to claim a flag writes, the others skip (no waiting).
 
 </div>
 <div>
@@ -126,6 +123,11 @@ static void publish_local() {   // end of a worker
   _shortest = _local;
 }
 ```
+
+<!--
+Memory orders simplified on the slide: the code uses relaxed
+everywhere here (join() synchronizes the final read).
+-->
 
 </div>
 </div>
@@ -187,9 +189,24 @@ First runner: **one Treiber stack** shared by all threads
 
 Once nodes were reused, the **shared stack** crashed (segfault).
 
-1. Thread A reads head = **X**, next = Y, and is delayed
-2. The others pop X, pop Y, finish X; X is **reused** and pushed again: head = **X**
-3. A's CAS(head: X → Y) **succeeds**, but Y is no longer in the stack
+```mermaid {scale: 0.7}
+flowchart LR
+  subgraph S1["1 · A reads head = X, next = Y, then is delayed"]
+    direction TB
+    H1([head]) --> X1[X] --> Y1[Y] --> Z1[Z]
+  end
+  subgraph S2["2 · others pop X and Y; X is reused, pushed again"]
+    direction TB
+    H2([head]) --> X2[X] --> Z2[Z]
+    Y2[Y · used by another thread]
+  end
+  subgraph S3["3 · A: CAS head X → Y succeeds"]
+    direction TB
+    H3([head]) --> Y3[Y · not in the stack]
+    Z3[Z · lost]
+  end
+  S1 ==> S2 ==> S3
+```
 
 **Fix:** the head is a **(pointer, counter)** pair, swapped with a **16-byte CAS** (`cmpxchg16b`, `-mcx16`)
 - every successful CAS increments the counter, so A's CAS fails
@@ -220,8 +237,9 @@ layout: section
 
 # Protocol
 
-- Instance: **TODO** (first **TODO** cities), sequential (`DirectTaskRunner`) ≈ **TODO min**
-- Same binary for every run, `-O3`
+- Instance: **dj38**, first **17** cities, sequential (`DirectTaskRunner`) **19.8 min**
+  - above the 10–15 min asked: 16 cities takes 4 min, 17 the next size up
+- Same binary for every run, `-O3 -march=native`
 - Threads: 1, then 16, 32, … 256
 - **3 runs** per point: median, bars = min–max
 - Time: `steady_clock`, from the creation of the threads to the end of the solve
@@ -249,18 +267,25 @@ TODO: graph from `bench/plot.gp`
 
 # Choosing the cutoff
 
-Splitting too deep costs more than solving: measured, not guessed.
+Xeon Phi, 17 cities, **256 threads**, median of 3 runs (sequential: 1186 s)
 
-| 16 cities, 24 threads (laptop) | cutoff 6 | cutoff 8 | cutoff 10 | cutoff 12 |
-|---|---|---|---|---|
-| Speedup | 6.9 | **8.2** | 6.4 | 5.9 |
+| Cutoff | 8 | 9 | **10** | 11 | 12 | 13 |
+|---|---|---|---|---|---|---|
+| Time (s) | 13.3 | 12.8 | **12.2** | 12.4 | 19.0 | 49.1 |
+| Speedup | 89 | 93 | **97** | 96 | 63 | 24 |
+| Tasks (max, before pruning) | 519 M | 58 M | 5.8 M | 524 k | 44 k | 3.4 k |
 
-TODO: same sweep on the Phi with 256 threads
+- **9 to 11:** the same within the spread between runs, 10 has the best median
+- **8:** many more, smaller tasks: splitting and stealing cost more
+- **12–13:** too few tasks of very uneven size (pruning): at the end, a few threads work and the others wait
 
 <!--
-These laptop numbers are from before the search-order fix.
+Tasks = 16!/c!, the number of paths at the split depth, before pruning.
 Rule of thumb: many more tasks than threads, but each task big enough.
+Raw runs: cutoff17.out (RESULTS_PHI.md).
 -->
+
+---
 
 ---
 
@@ -284,29 +309,50 @@ Rule of thumb: many more tasks than threads, but each task big enough.
 
 - One busy core: **5.0 GHz**; 24 busy threads: **2.8 GHz**
 - So with 12 physical cores, about **8×** is the ceiling there
-- The Phi keeps the same clock under load
+- The Phi's clock varies much less under load (TODO: check with `lscpu` on phi-2)
 
 <!-- Backup slide: use it only if the Phi numbers are missing. -->
 
 ---
 
-# Next steps
+# Next step: start with a good bound
 
-1. **Cheaper end detection:** the task tree already knows when the root is merged
-   - one `done` flag instead of adding 256 counters
-2. **Start with a good bound:** nearest-neighbour tour before the timer
-   - stealing threads would prune from the start (same bound for the sequential run)
-3. **Split only when someone needs work:** no cutoff to tune per thread count
+<div grid="~ cols-2 gap-8">
+<div>
 
-TODO: measured after the presentation?
+**Today:** `_bound` starts at `INT_MAX`
+- until a first tour is found, **nobody prunes**
+- threads that stole tasks far from the first branches explore bad paths for a while
 
----
+**Idea:** compute a tour **before** the search; its length is the initial bound
+- every thread prunes from its first node
+- still exact: it only cuts paths that cannot beat a known tour
 
-# Questions for you
+</div>
+<div>
 
-1. Does **an array of per-thread deques** count as *the* shared structure?
-   ("each thread takes its tasks from the shared structure, and nowhere else")
-2. Our end detection uses **leaf counters**, not the structure itself: is that acceptable?
+**On our 17 cities:**
+
+| Tour | Length | vs optimum |
+|---|---|---|
+| Nearest neighbour | 3627 | +11.6 % |
+| + 2-opt | 3416 | +5.1 % |
+| Optimum | 3249 | |
+
+- Cost: microseconds (O(N²))
+- Same bound for the sequential run: fair speedup
+- The heuristic tour is the initial result
+- To measure: nodes visited, with and without
+
+</div>
+</div>
+
+<!--
+Hint that it matters: on the laptop, 24 threads used 60 s of CPU for
+18 s of sequential work. The clock drop (5.0 -> 2.8 GHz) explains ~1.8x,
+the rest is SMT sharing, idle threads looking for work, and extra work
+from weaker pruning (not measured separately yet).
+-->
 
 ---
 layout: center
