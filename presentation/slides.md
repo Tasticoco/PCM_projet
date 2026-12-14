@@ -324,6 +324,7 @@ Raw runs: cutoff17.out (RESULTS_PHI.md).
   - a lucky run can do *less* work than the sequential one
 - Which thread steals what is different on every run
 
+<!---
 ---
 
 # On the laptop
@@ -340,7 +341,7 @@ Raw runs: cutoff17.out (RESULTS_PHI.md).
 
 <!-- Backup slide: use it only if the Phi numbers are missing. -->
 
----
+-->
 
 # Next step: start with a good bound
 
