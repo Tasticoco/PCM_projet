@@ -102,8 +102,6 @@ inline void finishNode(TaskNode* n, NodePool& pool) {
 - **Local:** `_local`, the best **path** of each thread (`thread_local`)
 - **At the end:** a thread whose path has the final distance writes it to the result
 
-Any shortest path is a correct answer, but a path is ~150 bytes: two threads writing at once could **mix two tours**. The first to claim a flag writes, the others skip (no waiting).
-
 </div>
 <div>
 
@@ -145,8 +143,20 @@ everywhere here (join() synchronizes the final read).
 <br>
 
 - 31! does not fit in 64 bits: **128-bit** counters
-- Factorials: a table computed **at compile time** (`constexpr`), one memory read each
-- After the join: the sum must be **exactly** (N-1)!, otherwise error
+
+```cpp
+struct TSPFactorial {
+	static constexpr int MAX = TSPPath::MAX_GRAPH;
+	TSPCount f[MAX + 1];
+	constexpr TSPFactorial() : f() {
+		f[0] = 1;
+		for (int i = 1; i <= MAX; i++)
+			f[i] = f[i-1] * i;
+	}
+	constexpr TSPCount operator[](int i) const { return f[i]; }
+};
+inline constexpr TSPFactorial tspFactorial{};
+```
 
 ---
 layout: section
@@ -189,25 +199,6 @@ First runner: **one Treiber stack** shared by all threads
 # 3. Reusing nodes: the ABA crash
 
 Once nodes were reused, the **shared stack** crashed (segfault).
-
-```mermaid {scale: 0.7}
-flowchart LR
-  subgraph S1["1 · A reads head = X, next = Y, then is delayed"]
-    direction TB
-    H1([head]) --> X1[X] --> Y1[Y] --> Z1[Z]
-  end
-  subgraph S2["2 · others pop X and Y; X is reused, pushed again"]
-    direction TB
-    H2([head]) --> X2[X] --> Z2[Z]
-    Y2[Y · used by another thread]
-  end
-  subgraph S3["3 · A: CAS head X → Y succeeds"]
-    direction TB
-    H3([head]) --> Y3[Y · not in the stack]
-    Z3[Z · lost]
-  end
-  S1 ==> S2 ==> S3
-```
 
 **Fix:** the head is a **(pointer, counter)** pair, swapped with a **16-byte CAS** (`cmpxchg16b`, `-mcx16`)
 - every successful CAS increments the counter, so A's CAS fails
@@ -305,8 +296,6 @@ the tree is pruned: the total work goes down.
 
 ---
 
----
-
 # Choosing the cutoff
 
 Xeon Phi, 17 cities, **256 threads**, median of 3 runs (sequential: 1186 s)
@@ -329,15 +318,11 @@ Raw runs: cutoff17.out (RESULTS_PHI.md).
 
 ---
 
----
-
 # Why the results vary
 
 - **Pruning depends on timing:** the sooner a good tour is found, the less work is left
   - a lucky run can do *less* work than the sequential one
 - Which thread steals what is different on every run
-- **Pinning** (thread *i* on CPU *i*): TODO Phi measurement
-  - on the laptop, pinned was *slower* at 24 threads (2.97–3.21 s vs 2.66–2.73 s): other programs share the cores
 
 ---
 
