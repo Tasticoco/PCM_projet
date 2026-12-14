@@ -324,24 +324,7 @@ Raw runs: cutoff17.out (RESULTS_PHI.md).
   - a lucky run can do *less* work than the sequential one
 - Which thread steals what is different on every run
 
-<!---
 ---
-
-# On the laptop
-
-| Threads | 1 | 4 | 8 | 12 | 16 | 20 | 24 |
-|---|---|---|---|---|---|---|---|
-| Speedup | 0.97 | 3.24 | 4.81 | 5.40 | 4.66 | 5.17 | 5.94 |
-
-16 cities, cutoff 8, median of 3 runs
-
-- One busy core: **5.0 GHz**; 24 busy threads: **2.8 GHz**
-- So with 12 physical cores, about **8×** is the ceiling there
-- The Phi's clock can only move between **1.0 and 1.5 GHz** (`lscpu`)
-
-<!-- Backup slide: use it only if the Phi numbers are missing. -->
-
--->
 
 # Next step: start with a good bound
 
