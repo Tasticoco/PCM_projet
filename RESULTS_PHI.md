@@ -45,3 +45,7 @@ RESULT mode=steal threads=256 cutoff=13 cities=17 time=49.1176 dist=3249 pin=1
 RESULT mode=steal threads=256 cutoff=13 cities=17 time=48.1277 dist=3249 pin=1
 RESULT mode=steal threads=256 cutoff=13 cities=17 time=51.4453 dist=3249 pin=1
 ```
+
+## Parrallel sur PHI
+
+On peut les retrouver dans le dossier test-impl/results

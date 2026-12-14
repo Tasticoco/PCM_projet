@@ -31,12 +31,13 @@ Go straight to what we built and the number.
 
 ### Headline
 
-Speedup **≈ 97×** with **256 threads** on the Xeon Phi
+Speedup **≈ 91×** with **256 threads** on the Xeon Phi
 (sequential reference: **19.8 min**, **17 cities** of dj38, cutoff **10**)
 
 <!--
-97x = 1186.15 s / 12.24 s: median of 3 runs of the cutoff sweep.
-TODO: replace with the full benchmark result if it differs.
+91x = 1187.41 s / 12.98 s: median of 3 runs of the full benchmark
+(test-implem/results/steal-n17-c10.dat). The cutoff sweep gave 97x at
+cutoff 10: same setting, run-to-run variation.
 -->
 
 ---
@@ -237,6 +238,7 @@ layout: section
 
 # Protocol
 
+- Machine: **Xeon Phi 7230**, **64 cores × 4 threads = 256**, 1.3 GHz (1.0–1.5)
 - Instance: **dj38**, first **17** cities, sequential (`DirectTaskRunner`) **19.8 min**
   - above the 10–15 min asked: 16 cities takes 4 min, 17 the next size up
 - Same binary for every run, `-O3 -march=native`
@@ -249,19 +251,59 @@ layout: section
 
 # Speedup
 
-TODO: graph from `bench/plot.gp`
+<div grid="~ cols-[3fr_1fr] gap-4" class="items-center">
+
+<img src="/speedup.svg" class="w-full" />
+
+<div>
+
+17 cities, cutoff 10
+
+- **64 threads: 48×**
+- **256 threads: 91×**
+- 19.8 min → **13 s**
+- Every run: distance 3249
+
+</div>
+</div>
 
 <!--
-Slidev can't show a PDF: export a PNG too
-(set terminal pngcairo in plot.gp), put it in presentation/public/,
-then: <img src="/speedup.png" class="h-90 mx-auto" />
+Sequential reference measured apart (direct, median of 3): 1187 s.
+Almost linear up to 64 threads, then it still grows but slowly.
+Raw data: test-implem/results/steal-n17-c10.csv
 -->
 
 ---
 
 # Efficiency
 
-TODO: graph from `bench/plot.gp`
+<div grid="~ cols-[3fr_2fr] gap-4" class="items-center">
+
+<img src="/efficiency.svg" class="w-full" />
+
+<div>
+
+Efficiency = speedup / threads
+
+- **1 thread: 1.00**: the runner costs nothing on top of the sequential code
+- **16 → 64: 0.64 → 0.75**: one thread per core, it gets *better*
+- **> 64: falls to 0.36**: only 64 cores, up to 4 threads share each one
+- Time still goes down: 24.7 s → 13 s
+
+</div>
+</div>
+
+<!--
+Phi 7230 (lscpu): 64 cores x 4 hardware threads = 256, L2 shared by 2 cores.
+Up to 64 each thread has its own core. Above, the 4 threads of a core share
+its pipeline and caches: a 2nd thread on a core is not a 2nd core, so dividing
+by the thread count makes efficiency fall, even if the core is better used.
+Why 64 is better than 16 (hypothesis, not measured): more threads explore
+more branches at the same time, so a good tour is found sooner and more of
+the tree is pruned: the total work goes down.
+-->
+
+---
 
 ---
 
@@ -309,7 +351,7 @@ Raw runs: cutoff17.out (RESULTS_PHI.md).
 
 - One busy core: **5.0 GHz**; 24 busy threads: **2.8 GHz**
 - So with 12 physical cores, about **8×** is the ceiling there
-- The Phi's clock varies much less under load (TODO: check with `lscpu` on phi-2)
+- The Phi's clock can only move between **1.0 and 1.5 GHz** (`lscpu`)
 
 <!-- Backup slide: use it only if the Phi numbers are missing. -->
 
